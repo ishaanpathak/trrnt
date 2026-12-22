@@ -10,6 +10,7 @@ use bytes::Bytes;
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::task::JoinHandle;
 
 use crate::cast;
 use crate::cli::{Cli, SelectChoice, help_text, invalid_multi_input_arguments};
@@ -19,7 +20,7 @@ use crate::server;
 use crate::session::{EngineConfig, Runtime, create_session, download_add_options, peer_counts};
 use crate::style::{blue, bold, bold_magenta, green, red, yellow};
 use crate::torrent::{build_magnet_uri, info_json_for_identifier, normalize_torrent_id};
-use crate::ui::{UiOptions, UiTorrent, print_download_success, spawn_ui};
+use crate::ui::{UiOptions, UiTorrent, download_success_line, print_download_success, spawn_ui};
 use crate::util::{
     VERSION, encode_uri_component, network_address, path_to_slash, prettier_bytes_u64,
     spawn_shell_parts,
@@ -103,6 +104,15 @@ pub(crate) async fn graceful_exit(runtime: &Runtime, cli: &Cli, silent: bool) {
     }
     runtime.session.stop().await;
     tokio::time::sleep(Duration::from_millis(150)).await;
+}
+
+/// Stop the alternate-screen UI (if any) and restore the terminal before the
+/// final plain-text lines are written.
+async fn stop_ui(handle: &mut Option<JoinHandle<()>>, runtime: &Arc<Runtime>) {
+    if let Some(handle) = handle.take() {
+        runtime.cancellation.cancel();
+        let _ = handle.await;
+    }
 }
 
 struct FileEntry {
@@ -401,14 +411,19 @@ fn spawn_local_player(
     Ok(())
 }
 
-fn spawn_completion_watcher(
-    handle: Arc<ManagedTorrent>,
-    runtime: Arc<Runtime>,
-    quiet: bool,
+struct CompletionWatcher {
     start_time: SystemTime,
     player_name: Option<&'static str>,
     keep_seeding: bool,
     on_done: Option<String>,
+    defer_success: bool,
+}
+
+fn spawn_completion_watcher(
+    handle: Arc<ManagedTorrent>,
+    runtime: Arc<Runtime>,
+    quiet: bool,
+    watcher: CompletionWatcher,
 ) {
     tokio::spawn(async move {
         if handle.wait_until_completed().await.is_err() {
@@ -417,13 +432,17 @@ fn spawn_completion_watcher(
         let previous = runtime.remaining.fetch_sub(1, Ordering::SeqCst);
         let peers = peer_counts(&runtime.session);
         if !quiet {
-            print_download_success(peers, start_time);
+            if watcher.defer_success {
+                runtime.store_success_line(download_success_line(peers, watcher.start_time));
+            } else {
+                print_download_success(peers, watcher.start_time);
+            }
         }
-        if let Some(script) = on_done {
+        if let Some(script) = watcher.on_done {
             let _ = spawn_shell_parts(&split_script(&script));
         }
         let serving = runtime.serving.load(Ordering::SeqCst);
-        if player_name.is_none() && !serving && !keep_seeding && previous <= 1 {
+        if watcher.player_name.is_none() && !serving && !watcher.keep_seeding && previous <= 1 {
             runtime.request_exit();
         }
     });
@@ -510,6 +529,7 @@ pub(crate) async fn run_download(cli: Cli) -> Result<()> {
     let port = server::start_stream_server(Arc::clone(&runtime), cli.port).await?;
     let base_href = base_href_for(&cli, port);
 
+    let mut ui_handle = None;
     for id in &cli.ids {
         let handle = add_download_torrent(&session, id, &cli, quiet).await?;
         let files = file_entries(&handle)?;
@@ -605,20 +625,29 @@ pub(crate) async fn run_download(cli: Cli) -> Result<()> {
             dht_port: cli.dht_port,
             start_time,
         };
-        drop(spawn_ui(ui_options));
+        let spawned_ui = spawn_ui(ui_options);
+        let defer_success = spawned_ui.is_some();
+        ui_handle = spawned_ui;
 
         spawn_completion_watcher(
             Arc::clone(&handle),
             Arc::clone(&runtime),
             quiet,
-            start_time,
-            player_name,
-            cli.keep_seeding,
-            cli.on_done.clone(),
+            CompletionWatcher {
+                start_time,
+                player_name,
+                keep_seeding: cli.keep_seeding,
+                on_done: cli.on_done.clone(),
+                defer_success,
+            },
         );
     }
 
     wait_for_exit(&runtime).await;
+    stop_ui(&mut ui_handle, &runtime).await;
+    if let Some(line) = runtime.take_success_line() {
+        anstream::println!("\n{line}");
+    }
     graceful_exit(&runtime, &cli, runtime.silent_exit.load(Ordering::SeqCst)).await;
     Ok(())
 }
@@ -715,6 +744,7 @@ pub(crate) async fn run_seed(cli: Cli) -> Result<()> {
     let session = create_session(&config).await?;
     let runtime = Arc::new(Runtime::new(Arc::clone(&session), cli.ids.len()));
 
+    let mut ui_handle = None;
     for input in &cli.ids {
         let path = Path::new(input);
         let metadata =
@@ -774,11 +804,12 @@ pub(crate) async fn run_seed(cli: Cli) -> Result<()> {
                 dht_port: cli.dht_port,
                 start_time,
             };
-            drop(spawn_ui(ui_options));
+            ui_handle = spawn_ui(ui_options);
         }
     }
 
     wait_for_exit(&runtime).await;
+    stop_ui(&mut ui_handle, &runtime).await;
     graceful_exit(&runtime, &cli, false).await;
     Ok(())
 }

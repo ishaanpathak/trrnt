@@ -90,11 +90,13 @@ Run `trrnt --help` for the full option table (it mirrors `webtorrent-cli`'s opti
   shell, like the original.
 - **Ports**: `--torrent-port` and `--dht-port` pin the peer/DHT ports; `--port` pins the
   streaming HTTP server.
-- **UI**: progress redraws every second (suppressed by `--quiet` or `--stdout`); on
-  completion prints `torrent downloaded successfully from N/N peers in Ns!` and exits unless
-  `--keep-seeding`, a player/stream target is active, or a client connected to the HTTP
-  server. Terminal output is ANSI-colored (green labels, bold values, colored file listing,
-  styled help) and honors `NO_COLOR` / `CLICOLOR` / `CLICOLOR_FORCE`; piped output is plain.
+- **UI**: an interactive full-screen status view (built with `ratatui`) shows the torrent
+  name, a progress bar with percentage, download/upload speed, peers, ETA, elapsed time,
+  and the server/destination, redrawn on a 100 ms cadence. It is suppressed by `--quiet`,
+  `--stdout`, or a piped stdout (plain output in those cases). On completion it prints
+  `torrent downloaded successfully from N/N peers in Ns!` and exits unless `--keep-seeding`,
+  a player/stream target is active, or a client connected to the HTTP server. Output is
+  ANSI-colored and honors `NO_COLOR` / `CLICOLOR` / `CLICOLOR_FORCE`; piped output is plain.
 
 ### Casting (best-effort)
 

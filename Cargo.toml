@@ -18,12 +18,14 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 bytes = "1"
 clap = "4.6"
+crossterm = "0.29"
 if-addrs = "0.16"
 inquire = "0.9"
 librqbit = "9.1"
 mdns-sd = "0.23"
 mime_guess = "2"
 percent-encoding = "2"
+ratatui = "0.30"
 reqwest = { version = "0.13", features = ["json"] }
 rust_cast = "0.21"
 serde = { version = "1", features = ["derive"] }

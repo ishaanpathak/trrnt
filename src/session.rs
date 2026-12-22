@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
 use librqbit::limits::LimitsConfig;
@@ -160,6 +160,8 @@ pub(crate) struct Runtime {
     pub(crate) serving: std::sync::atomic::AtomicBool,
     pub(crate) remaining: std::sync::atomic::AtomicUsize,
     pub(crate) server_port: std::sync::atomic::AtomicU16,
+    /// Completion line held back until the alternate-screen UI is torn down.
+    pub(crate) success_line: Mutex<Option<String>>,
 }
 
 impl Runtime {
@@ -173,7 +175,21 @@ impl Runtime {
             serving: std::sync::atomic::AtomicBool::new(false),
             remaining: std::sync::atomic::AtomicUsize::new(torrent_count),
             server_port: std::sync::atomic::AtomicU16::new(0),
+            success_line: Mutex::new(None),
         }
+    }
+
+    pub(crate) fn store_success_line(&self, line: String) {
+        if let Ok(mut slot) = self.success_line.lock() {
+            *slot = Some(line);
+        }
+    }
+
+    pub(crate) fn take_success_line(&self) -> Option<String> {
+        self.success_line
+            .lock()
+            .ok()
+            .and_then(|mut slot| slot.take())
     }
 
     pub(crate) fn request_exit(&self) {
