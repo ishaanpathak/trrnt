@@ -1,4 +1,4 @@
-use std::io::IsTerminal;
+use std::io::{IsTerminal, Write};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -6,6 +6,7 @@ use librqbit::ManagedTorrent;
 use tokio::task::JoinHandle;
 
 use crate::session::{PeerCounts, Runtime, peer_counts, torrent_name};
+use crate::style::{bold, green};
 use crate::util::{humanize_seconds, prettier_bytes_u64, runtime_seconds};
 
 /// Everything the progress UI needs for the (single) torrent on screen.
@@ -95,68 +96,89 @@ pub(crate) fn draw_once(options: &UiOptions) {
     let elapsed = runtime_seconds(options.start_time);
 
     print_clear();
-    println!(
-        "{}: {}",
-        if seeding { "Seeding" } else { "Downloading" },
-        torrent.name
-    );
+    let mut out = anstream::stdout().lock();
+    let state = if seeding { "Seeding:" } else { "Downloading:" };
+    let _ = writeln!(out, "{} {}", green(state), bold(&torrent.name));
     if seeding {
-        println!("Magnet: {}", torrent.magnet_uri);
+        let _ = writeln!(out, "{} {}", green("Magnet:"), torrent.magnet_uri);
     } else {
-        println!("Info hash: {}", torrent.info_hash);
+        let _ = writeln!(out, "{} {}", green("Info hash:"), torrent.info_hash);
     }
     let mut port_info = Vec::new();
     if let Some(port) = options.torrent_port.filter(|&p| p != 0) {
-        port_info.push(format!("Torrent port: {port}"));
+        port_info.push(format!("{} {port}", green("Torrent port:")));
     }
     if let Some(port) = options.dht_port.filter(|&p| p != 0) {
-        port_info.push(format!("DHT port: {port}"));
+        port_info.push(format!("{} {port}", green("DHT port:")));
     }
     if !port_info.is_empty() {
-        println!("{}", port_info.join(" "));
+        let _ = writeln!(out, "{}", port_info.join(" "));
     }
     if let Some(player) = options.player_name {
-        println!(
-            "Streaming to: {player}  Server running at: {}",
-            torrent.href.as_deref().unwrap_or("")
+        let _ = writeln!(
+            out,
+            "{} {}  {} {}",
+            green("Streaming to:"),
+            bold(player),
+            green("Server running at:"),
+            bold(torrent.href.as_deref().unwrap_or(""))
         );
     } else if let Some(href) = &torrent.href {
-        println!("Server running at: {href}");
+        let _ = writeln!(out, "{} {}", green("Server running at:"), bold(href));
     }
-    if let Some(out) = &torrent.out_display {
-        println!("Downloading to: {out}");
+    if let Some(out_display) = &torrent.out_display {
+        let _ = writeln!(out, "{} {}", green("Downloading to:"), bold(out_display));
     }
-    println!(
-        "Speed: {}/s Downloaded: {}/{} Uploaded: {}",
-        prettier_bytes_u64(download_speed),
-        prettier_bytes_u64(stats.progress_bytes),
-        prettier_bytes_u64(stats.total_bytes),
-        prettier_bytes_u64(stats.uploaded_bytes)
+    let _ = writeln!(
+        out,
+        "{} {} {} {} {} {}",
+        green("Speed:"),
+        bold(format!("{}/s", prettier_bytes_u64(download_speed))),
+        green("Downloaded:"),
+        bold(format!(
+            "{}/{}",
+            prettier_bytes_u64(stats.progress_bytes),
+            prettier_bytes_u64(stats.total_bytes)
+        )),
+        green("Uploaded:"),
+        bold(prettier_bytes_u64(stats.uploaded_bytes))
     );
-    println!(
-        "Running time: {}  Time remaining: {}  Peers: {}/{}",
-        format_runtime(elapsed),
-        format_estimate(stats.progress_bytes, stats.total_bytes, download_speed),
-        peers.total(),
-        peers.total()
+    let _ = writeln!(
+        out,
+        "{} {}  {} {}  {} {}",
+        green("Running time:"),
+        bold(format_runtime(elapsed)),
+        green("Time remaining:"),
+        bold(format_estimate(
+            stats.progress_bytes,
+            stats.total_bytes,
+            download_speed
+        )),
+        green("Peers:"),
+        bold(format!("{}/{}", peers.total(), peers.total()))
     );
     if options.verbose {
-        println!(
-            "Queued peers: {}  Blocked peers: {}  Hotswaps: 0",
-            peers.queued,
-            peers
-                .blocked_incoming
-                .saturating_add(peers.blocked_outgoing)
+        let _ = writeln!(
+            out,
+            "{} {}  {} {}  {} {}",
+            green("Queued peers:"),
+            bold(peers.queued),
+            green("Blocked peers:"),
+            bold(
+                peers
+                    .blocked_incoming
+                    .saturating_add(peers.blocked_outgoing)
+            ),
+            green("Hotswaps:"),
+            bold(0)
         );
     }
-    println!();
-    println!("{}", " ".repeat(60));
+    let _ = writeln!(out);
+    let _ = writeln!(out, "{}", " ".repeat(60));
     if peers.total() > 0 {
-        println!("... and {} more", peers.total());
+        let _ = writeln!(out, "... and {} more", peers.total());
     }
-    // Flush stdout so a redirected log gets each frame promptly.
-    use std::io::Write;
-    let _ = std::io::stdout().flush();
+    let _ = out.flush();
 }
 
 /// Spawn the 1-second status redraw loop, mirroring `drawTorrent`.
@@ -184,9 +206,12 @@ pub(crate) fn spawn_ui(options: UiOptions) -> Option<JoinHandle<()>> {
 pub(crate) fn print_download_success(peers: PeerCounts, start_time: SystemTime) {
     let total = peers.total();
     let active = if total > 0 { total } else { 0 };
-    println!(
-        "\ntorrent downloaded successfully from {active}/{total} peers in {}s!",
-        runtime_seconds(start_time)
+    anstream::println!(
+        "\ntorrent downloaded {} from {} {} in {}!",
+        green("successfully"),
+        bold(format!("{active}/{total}")),
+        green("peers"),
+        bold(format!("{}s", runtime_seconds(start_time)))
     );
 }
 

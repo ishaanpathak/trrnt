@@ -12,6 +12,8 @@ name = "trrnt"
 path = "src/main.rs"
 
 [dependencies]
+anstream = "1"
+anstyle = "1"
 anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 bytes = "1"

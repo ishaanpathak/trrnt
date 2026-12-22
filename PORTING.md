@@ -126,13 +126,13 @@ Commands run in `trrnt/` on Windows (Rust 1.100.1, PowerShell 7):
 | Command | Result |
 | --- | --- |
 | `cargo build --all-targets` | success |
-| `cargo test --all-targets` | **51** unit + **14** CLI parity + **2** ISO helper (+1 ignored) + **6** local-network = **73 passed, 0 failed, 1 ignored** |
+| `cargo test --all-targets` | **52** unit + **15** CLI + **2** ISO helper (+1 ignored) + **6** local-network = **75 passed, 0 failed, 1 ignored** |
 | `cargo clippy --all-targets` | **clean** (exit 0, zero warnings) |
 | `cargo fmt --check` | clean (exit 0) |
 | `cargo test --test linux_iso -- --ignored --nocapture` | **passed** — Debian 13.8.0 amd64 netinst ISO, 794,820,608 bytes, SHA-256 `3770c7a54890f7574a68a8b402e553806a81d6bccfb379554caad3a9a857931e` matched Debian's `SHA256SUMS`; 54.88 s end-to-end |
 | `node` live differential | not run: the `webtorrent-cli` wrapper crashes on this host's Node v23 (native addon access violation `0xC0000005`); the corpus was recorded with its underlying libraries (`parse-torrent@9.1.3`, `create-torrent@6.0.17`) instead |
 
-Size note: `src/` is **4,700 non-test lines** plus ~730 inline unit-test lines and ~1,190
+Size note: `src/` is **4,807 non-test lines** plus ~756 inline unit-test lines and ~1,190
 integration-test lines, vs ~915 JS source lines. The JS file is a thin wrapper delegating
 to external npm packages (`webtorrent`, `parse-torrent`, `create-torrent`, `magnet-uri`,
 `ecstatic`, player/cast libraries); the Rust port includes in-tree equivalents for

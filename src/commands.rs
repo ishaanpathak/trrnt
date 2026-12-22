@@ -17,6 +17,7 @@ use crate::create::{CreateOptions, create_torrent};
 use crate::player;
 use crate::server;
 use crate::session::{EngineConfig, Runtime, create_session, download_add_options, peer_counts};
+use crate::style::{blue, bold, bold_magenta, green, red, yellow};
 use crate::torrent::{build_magnet_uri, info_json_for_identifier, normalize_torrent_id};
 use crate::ui::{UiOptions, UiTorrent, print_download_success, spawn_ui};
 use crate::util::{
@@ -94,7 +95,7 @@ pub(crate) async fn wait_for_exit(runtime: &Runtime) {
 pub(crate) async fn graceful_exit(runtime: &Runtime, cli: &Cli, silent: bool) {
     runtime.exiting.store(true, Ordering::SeqCst);
     if !silent {
-        println!("\ntrrnt is exiting...");
+        anstream::println!("\n{}", green("trrnt is exiting..."));
     }
     runtime.cancellation.cancel();
     if let Some(on_exit) = &cli.on_exit {
@@ -238,10 +239,11 @@ fn prompt_interactive(files: &[FileEntry]) -> Result<usize> {
 fn print_file_listing(files: &[FileEntry]) {
     println!("Select a file to download:");
     for (index, file) in files.iter().enumerate() {
-        println!(
-            "{index:<2} {} ({})",
+        anstream::println!(
+            "{} {} {}",
+            bold_magenta(format!("{index:<2}")),
             file.name,
-            prettier_bytes_u64(file.len)
+            blue(format!("({})", prettier_bytes_u64(file.len)))
         );
     }
     println!("\nTo select a specific file, re-run `trrnt` with \"--select [index]\"");
@@ -258,7 +260,12 @@ async fn add_download_torrent(
     let add = AddTorrent::from_cli_argument(&normalized)
         .with_context(|| format!("Invalid torrent identifier: {id}"))?;
     if !quiet {
-        println!("fetching torrent metadata from 0 peers");
+        anstream::println!(
+            "{} {} {}",
+            green("fetching torrent metadata from"),
+            bold(0),
+            green("peers")
+        );
     }
     let options = download_add_options(cli.select_flag_present());
     let response = session
@@ -269,7 +276,7 @@ async fn add_download_torrent(
         .into_handle()
         .context("error adding torrent to session")?;
     if !quiet {
-        println!("verifying existing torrent data...");
+        anstream::println!("{}", green("verifying existing torrent data..."));
     }
     handle
         .wait_until_initialized()
@@ -299,7 +306,7 @@ async fn spawn_casts(cli: &Cli, runtime: &Arc<Runtime>, href: &str, file_name: &
         let href = href.to_owned();
         tokio::spawn(async move {
             if let Err(error) = cast::cast_airplay(&href).await {
-                eprintln!("Warning: AirPlay: {error}");
+                anstream::eprintln!("{} AirPlay: {error}", yellow("Warning:"));
             }
         });
     }
@@ -314,7 +321,7 @@ async fn spawn_casts(cli: &Cli, runtime: &Arc<Runtime>, href: &str, file_name: &
             if let Err(error) =
                 cast::cast_chromecast(&runtime, &filter, &href, &title, subtitles.as_deref()).await
             {
-                eprintln!("Warning: Chromecast: {error}");
+                anstream::eprintln!("{} Chromecast: {error}", yellow("Warning:"));
             }
         });
     }
@@ -323,7 +330,7 @@ async fn spawn_casts(cli: &Cli, runtime: &Arc<Runtime>, href: &str, file_name: &
         let href = href.to_owned();
         tokio::spawn(async move {
             if let Err(error) = cast::cast_xbmc(&href).await {
-                eprintln!("Warning: XBMC: {error}");
+                anstream::eprintln!("{} XBMC: {error}", yellow("Warning:"));
             }
         });
     }
@@ -339,7 +346,7 @@ async fn spawn_casts(cli: &Cli, runtime: &Arc<Runtime>, href: &str, file_name: &
             if let Err(error) =
                 cast::cast_dlna(&href, &title, mime.as_deref(), subtitles.as_deref()).await
             {
-                eprintln!("Warning: DLNA: {error}");
+                anstream::eprintln!("{} DLNA: {error}", yellow("Warning:"));
             }
         });
     }
@@ -432,7 +439,7 @@ async fn spawn_stdout_stream(
         let mut stream = match Arc::clone(&handle).stream(index).await {
             Ok(stream) => stream,
             Err(error) => {
-                eprintln!("Error: {error:#}");
+                anstream::eprintln!("{} {error:#}", red("Error:"));
                 runtime.silent_exit.store(true, Ordering::SeqCst);
                 runtime.request_exit();
                 return;
@@ -471,7 +478,7 @@ async fn spawn_stdout_stream(
 /// `trrnt download` / the default command.
 pub(crate) async fn run_download(cli: Cli) -> Result<()> {
     if cli.ids.is_empty() {
-        print!("{}", help_text());
+        anstream::print!("{}", help_text());
         return Ok(());
     }
 
@@ -619,7 +626,7 @@ pub(crate) async fn run_download(cli: Cli) -> Result<()> {
 /// `trrnt downloadmeta` — fetch metadata only and save `<infoHash>.torrent`.
 pub(crate) async fn run_download_meta(cli: Cli) -> Result<()> {
     if cli.ids.is_empty() {
-        print!("{}", help_text());
+        anstream::print!("{}", help_text());
         return Ok(());
     }
     let multi = validate_multi_inputs(&cli, &cli.ids)?;
@@ -643,7 +650,12 @@ pub(crate) async fn run_download_meta(cli: Cli) -> Result<()> {
         let add = AddTorrent::from_cli_argument(&normalized)
             .with_context(|| format!("Invalid torrent identifier: {id}"))?;
         if !quiet {
-            println!("fetching torrent metadata from 0 peers");
+            anstream::println!(
+                "{} {} {}",
+                green("fetching torrent metadata from"),
+                bold(0),
+                green("peers")
+            );
         }
         let options = AddTorrentOptions {
             list_only: true,
@@ -667,7 +679,13 @@ pub(crate) async fn run_download_meta(cli: Cli) -> Result<()> {
         } else if let Some(dir) = &out_dir {
             let path = dir.join(format!("{info_hash}.torrent"));
             if !quiet {
-                println!("saving the .torrent file data to {} ...", path.display());
+                anstream::println!(
+                    "{}",
+                    green(format!(
+                        "saving the .torrent file data to {} ...",
+                        path.display()
+                    ))
+                );
             }
             std::fs::write(&path, &list.torrent_bytes)
                 .with_context(|| format!("error writing {}", path.display()))?;
@@ -681,7 +699,7 @@ pub(crate) async fn run_download_meta(cli: Cli) -> Result<()> {
 /// `trrnt seed` — create a torrent for each input and seed its existing files.
 pub(crate) async fn run_seed(cli: Cli) -> Result<()> {
     if cli.ids.is_empty() {
-        print!("{}", help_text());
+        anstream::print!("{}", help_text());
         return Ok(());
     }
     if cli.ids.len() == 1 && is_torrent_identifier(&cli.ids[0]) {
@@ -817,7 +835,7 @@ pub(crate) fn run_version() {
 }
 
 pub(crate) fn run_help() {
-    print!("{}", help_text());
+    anstream::print!("{}", help_text());
 }
 
 #[cfg(test)]

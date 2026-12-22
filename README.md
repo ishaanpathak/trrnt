@@ -93,7 +93,8 @@ Run `trrnt --help` for the full option table (it mirrors `webtorrent-cli`'s opti
 - **UI**: progress redraws every second (suppressed by `--quiet` or `--stdout`); on
   completion prints `torrent downloaded successfully from N/N peers in Ns!` and exits unless
   `--keep-seeding`, a player/stream target is active, or a client connected to the HTTP
-  server.
+  server. Terminal output is ANSI-colored (green labels, bold values, colored file listing,
+  styled help) and honors `NO_COLOR` / `CLICOLOR` / `CLICOLOR_FORCE`; piped output is plain.
 
 ### Casting (best-effort)
 
@@ -128,7 +129,7 @@ full item-by-item notes. Highlights:
 ## Testing
 
 ```bash
-cargo test --all-targets      # 51 unit, 14 CLI parity, 2 ISO helpers, 6 local-network tests
+cargo test --all-targets      # 52 unit, 15 CLI, 2 ISO helpers, 6 local-network tests
 cargo clippy --all-targets    # clean at the configured lint level
 cargo fmt --check
 ```

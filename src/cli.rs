@@ -510,7 +510,7 @@ pub(crate) fn cli_from_matches(matches: &ArgMatches) -> Cli {
 
 /// Full help text (used by the `help` subcommand and the no-arguments case).
 pub(crate) fn help_text() -> String {
-    build_command().render_long_help().to_string()
+    build_command().render_long_help().ansi().to_string()
 }
 
 /// Streaming option names in the multi-input validation order of the JS CLI.
@@ -639,7 +639,12 @@ mod tests {
 
     #[test]
     fn help_mentions_usage() {
-        assert!(help_text().to_lowercase().contains("usage"));
+        let help = help_text();
+        assert!(help.to_lowercase().contains("usage"));
+        assert!(
+            help.contains('\u{1b}'),
+            "help text should carry ANSI styling"
+        );
     }
 
     #[test]

@@ -352,3 +352,33 @@ fn seed_with_torrent_path_delegates_to_download() {
     assert_eq!(output.status.code(), Some(1));
     assert!(stdout_text(&output).contains("Error"));
 }
+
+#[test]
+fn help_strips_colors_when_piped_and_honors_force_color() {
+    let help = run(&["help"]);
+    assert_success(&help, "help (piped)");
+    assert!(
+        !help.stdout.contains(&0x1b),
+        "piped help must not contain ANSI escapes"
+    );
+
+    let flag_help = run(&["--help"]);
+    assert_success(&flag_help, "--help (piped)");
+    assert!(
+        !flag_help.stdout.contains(&0x1b),
+        "piped --help must not contain ANSI escapes"
+    );
+
+    for args in [vec!["help"], vec!["--help"]] {
+        let colored = Command::new(BIN)
+            .args(&args)
+            .env("CLICOLOR_FORCE", "1")
+            .output()
+            .expect("run colored help");
+        assert_success(&colored, &format!("forced-color help {args:?}"));
+        assert!(
+            colored.stdout.contains(&0x1b),
+            "forced-color help for {args:?} must contain ANSI escapes"
+        );
+    }
+}

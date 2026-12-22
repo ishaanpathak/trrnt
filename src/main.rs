@@ -6,6 +6,7 @@ mod create;
 mod player;
 mod server;
 mod session;
+mod style;
 mod torrent;
 mod ui;
 mod util;
@@ -43,16 +44,21 @@ fn main() {
         Err(error) => {
             use clap::error::ErrorKind;
             match error.kind() {
-                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => {
+                ErrorKind::DisplayHelp => {
+                    anstream::print!("{}", error.render().ansi());
+                    return;
+                }
+                ErrorKind::DisplayVersion => {
                     print!("{error}");
                     return;
                 }
                 _ => {
-                    let mut rendered = error.to_string();
+                    let rendered = error.to_string();
                     if let Some(rest) = rendered.strip_prefix("error:") {
-                        rendered = format!("Error:{rest}");
+                        anstream::print!("{}{rest}", style::red("Error:"));
+                    } else {
+                        anstream::print!("{rendered}");
                     }
-                    print!("{rendered}");
                     std::process::exit(1);
                 }
             }
@@ -74,7 +80,7 @@ fn main() {
     };
 
     if let Err(error) = result {
-        println!("Error: {error:#}");
+        anstream::println!("{} {error:#}", style::red("Error:"));
         std::process::exit(1);
     }
 }
