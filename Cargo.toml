@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
-axum = "0.8"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
 bytes = "1"
 clap = "4.6"
 if-addrs = "0.16"
@@ -72,3 +72,9 @@ wildcard_imports = "warn"
 dbg_macro = "warn"
 todo = "warn"
 panic_in_result_fn = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

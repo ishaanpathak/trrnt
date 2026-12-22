@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
@@ -207,6 +208,28 @@ fn parse_range(header_value: Option<&str>, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+/// Compare a relative torrent path against the slash-separated request path
+/// without building an intermediate string per candidate file.
+fn relative_path_matches(path: &Path, wanted: &str) -> bool {
+    let mut rest = wanted;
+    let mut first = true;
+    for component in path.components() {
+        if !first {
+            let Some(after_separator) = rest.strip_prefix('/') else {
+                return false;
+            };
+            rest = after_separator;
+        }
+        let piece = component.as_os_str().to_string_lossy();
+        let Some(after_piece) = rest.strip_prefix(piece.as_ref()) else {
+            return false;
+        };
+        rest = after_piece;
+        first = false;
+    }
+    rest.is_empty()
+}
+
 fn base_headers(headers: &mut HeaderMap, mime: Option<&'static str>, filename: &str) {
     headers.insert(
         header::CACHE_CONTROL,
@@ -293,12 +316,17 @@ async fn serve_file(
         return not_found();
     };
 
-    let wanted = file_path.trim_start_matches('/').replace('\\', "/");
+    let trimmed_path = file_path.trim_start_matches('/');
+    let wanted: Cow<'_, str> = if trimmed_path.contains('\\') {
+        Cow::Owned(trimmed_path.replace('\\', "/"))
+    } else {
+        Cow::Borrowed(trimmed_path)
+    };
     let Some((file_index, file_info)) = metadata
         .file_infos
         .iter()
         .enumerate()
-        .find(|(_, file)| path_to_slash(&file.relative_filename) == wanted)
+        .find(|(_, file)| relative_path_matches(&file.relative_filename, &wanted))
     else {
         return not_found();
     };
@@ -308,7 +336,7 @@ async fn serve_file(
         .relative_filename
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| wanted.clone());
+        .unwrap_or_else(|| wanted.into_owned());
     let mime = mime_guess::from_path(&file_info.relative_filename).first_raw();
 
     let mut headers = HeaderMap::new();
@@ -318,6 +346,35 @@ async fn serve_file(
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok());
     let range = parse_range(range_header, file_len);
+
+    let (status, range_to_take, seek_to) = match range {
+        Some((start, end)) => {
+            let count = end - start + 1;
+            headers.insert(
+                header::CONTENT_RANGE,
+                HeaderValue::from_str(&format!("bytes {start}-{end}/{file_len}"))
+                    .unwrap_or(HeaderValue::from_static("bytes */0")),
+            );
+            headers.insert(
+                header::CONTENT_LENGTH,
+                HeaderValue::from_str(&count.to_string()).unwrap_or(HeaderValue::from_static("0")),
+            );
+            (StatusCode::PARTIAL_CONTENT, count, Some(start))
+        }
+        None => {
+            headers.insert(
+                header::CONTENT_LENGTH,
+                HeaderValue::from_str(&file_len.to_string())
+                    .unwrap_or(HeaderValue::from_static("0")),
+            );
+            (StatusCode::OK, file_len, None)
+        }
+    };
+
+    // HEAD probes and empty files never need a stream from the engine.
+    if method == Method::HEAD || range_to_take == 0 {
+        return (status, headers).into_response();
+    }
 
     let mut stream = match Arc::clone(&handle).stream(file_index).await {
         Ok(stream) => stream,
@@ -329,40 +386,14 @@ async fn serve_file(
             );
         }
     };
-
-    let (status, range_to_take) = match range {
-        Some((start, end)) => {
-            if stream.seek(std::io::SeekFrom::Start(start)).await.is_err() {
-                return html_response(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "500",
-                    "<h1>500 - Internal Server Error</h1>",
-                );
-            }
-            let count = end - start + 1;
-            headers.insert(
-                header::CONTENT_RANGE,
-                HeaderValue::from_str(&format!("bytes {start}-{end}/{file_len}"))
-                    .unwrap_or(HeaderValue::from_static("bytes */0")),
-            );
-            headers.insert(
-                header::CONTENT_LENGTH,
-                HeaderValue::from_str(&count.to_string()).unwrap_or(HeaderValue::from_static("0")),
-            );
-            (StatusCode::PARTIAL_CONTENT, count)
-        }
-        None => {
-            headers.insert(
-                header::CONTENT_LENGTH,
-                HeaderValue::from_str(&file_len.to_string())
-                    .unwrap_or(HeaderValue::from_static("0")),
-            );
-            (StatusCode::OK, file_len)
-        }
-    };
-
-    if method == Method::HEAD {
-        return (status, headers).into_response();
+    if let Some(start) = seek_to
+        && stream.seek(std::io::SeekFrom::Start(start)).await.is_err()
+    {
+        return html_response(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "500",
+            "<h1>500 - Internal Server Error</h1>",
+        );
     }
 
     let limited = stream.take(range_to_take);
@@ -497,6 +528,17 @@ mod tests {
             escape_html("<a href=\"x\">&'"),
             "&lt;a href=&quot;x&quot;&gt;&amp;&#x27;"
         );
+    }
+
+    #[test]
+    fn relative_path_matching_matches_slash_joined_paths() {
+        let path = Path::new("folder").join("sub").join("a.txt");
+        assert!(relative_path_matches(&path, "folder/sub/a.txt"));
+        assert!(!relative_path_matches(&path, "folder//sub/a.txt"));
+        assert!(!relative_path_matches(&path, "folder/sub/a.txt/"));
+        assert!(!relative_path_matches(&path, "folder/sub"));
+        assert!(!relative_path_matches(&path, "/folder/sub/a.txt"));
+        assert!(relative_path_matches(Path::new("a.txt"), "a.txt"));
     }
 
     #[test]

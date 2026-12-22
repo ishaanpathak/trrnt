@@ -311,10 +311,14 @@ pub(crate) fn absolute_path(path: &str) -> PathBuf {
 /// Anchored M-SEARCH / SSDP and Kodi helpers share this small percent-safe
 /// path comparison.
 pub(crate) fn path_to_slash(path: &std::path::Path) -> String {
-    path.components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect::<Vec<_>>()
-        .join("/")
+    let mut out = String::new();
+    for (index, component) in path.components().enumerate() {
+        if index > 0 {
+            out.push('/');
+        }
+        out.push_str(&component.as_os_str().to_string_lossy());
+    }
+    out
 }
 
 #[cfg(test)]

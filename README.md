@@ -21,6 +21,9 @@ cargo build --release
 
 Requires Rust 1.85+ (edition 2024). Builds on Linux, macOS, and Windows.
 
+Release builds are tuned for distribution: thin LTO, a single codegen unit, symbol
+stripping, and abort-on-panic.
+
 ## Commands
 
 | Command | What it does |
@@ -125,7 +128,7 @@ full item-by-item notes. Highlights:
 ## Testing
 
 ```bash
-cargo test --all-targets      # 49 unit, 14 CLI parity, 2 ISO helpers, 6 local-network tests
+cargo test --all-targets      # 51 unit, 14 CLI parity, 2 ISO helpers, 6 local-network tests
 cargo clippy --all-targets    # clean at the configured lint level
 cargo fmt --check
 ```

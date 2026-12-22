@@ -1,8 +1,8 @@
 use std::fs;
-use std::io::{BufReader, Read};
+use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
 use sha1::{Digest, Sha1};
 
 use crate::bencode::{self, Value};
@@ -56,7 +56,6 @@ struct SourceFile {
 }
 
 fn is_junk(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
     name == "npm-debug.log"
         || (name.starts_with('.') && name.ends_with(".swp"))
         || matches!(
@@ -75,7 +74,7 @@ fn is_junk(name: &str) -> bool {
         || name.contains(".Trashes")
         || name.ends_with('~')
         || name.ends_with("@eaDir")
-        || lower == "icon\r"
+        || name.eq_ignore_ascii_case("icon\r")
 }
 
 fn collect_dir_files(root: &Path, current: &Path, out: &mut Vec<SourceFile>) -> Result<()> {
@@ -148,11 +147,106 @@ fn choose_piece_length(total_length: u64) -> u32 {
     candidate.max(16_384)
 }
 
-fn hash_pieces(files: &[SourceFile], piece_length: u32) -> Result<Vec<u8>> {
-    let mut pieces = Vec::new();
+const PARALLEL_HASH_MIN_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_HASH_THREADS: usize = 8;
+
+fn pieces_capacity(total_length: u64, piece_length: u32) -> usize {
+    let piece_count = total_length.div_ceil(u64::from(piece_length));
+    usize::try_from(piece_count)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(20)
+}
+
+fn hash_single_file_parallel(
+    file: &SourceFile,
+    piece_length: u32,
+    total_length: u64,
+    threads: usize,
+) -> Result<Vec<u8>> {
+    let piece_length_u64 = u64::from(piece_length);
+    let piece_count = total_length.div_ceil(piece_length_u64);
+    let piece_count = usize::try_from(piece_count).context("torrent has too many pieces")?;
+    let path = &file.fs_path;
+    let results: Vec<Result<Vec<u8>>> = std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(threads);
+        for thread_index in 0..threads {
+            let start_piece = piece_count * thread_index / threads;
+            let end_piece = piece_count * (thread_index + 1) / threads;
+            if start_piece == end_piece {
+                continue;
+            }
+            handles.push(scope.spawn(move || -> Result<Vec<u8>> {
+                let mut handle = fs::File::open(path)
+                    .with_context(|| format!("error opening {}", path.display()))?;
+                let start_offset = u64::try_from(start_piece)
+                    .unwrap_or(u64::MAX)
+                    .saturating_mul(piece_length_u64);
+                if start_offset > 0 {
+                    handle
+                        .seek(SeekFrom::Start(start_offset))
+                        .with_context(|| format!("error seeking {}", path.display()))?;
+                }
+                let buffer_len =
+                    usize::try_from(piece_length_u64.min(1024 * 1024)).unwrap_or(16_384);
+                let mut buffer = vec![0u8; buffer_len];
+                let mut hasher = Sha1::new();
+                let mut output = Vec::with_capacity((end_piece - start_piece).saturating_mul(20));
+                for piece_index in start_piece..end_piece {
+                    let piece_start = u64::try_from(piece_index)
+                        .unwrap_or(u64::MAX)
+                        .saturating_mul(piece_length_u64);
+                    let mut remaining = usize::try_from(
+                        total_length
+                            .saturating_sub(piece_start)
+                            .min(piece_length_u64),
+                    )
+                    .unwrap_or(usize::MAX);
+                    while remaining > 0 {
+                        let want = remaining.min(buffer_len);
+                        handle
+                            .read_exact(&mut buffer[..want])
+                            .with_context(|| format!("error reading {}", path.display()))?;
+                        hasher.update(&buffer[..want]);
+                        remaining -= want;
+                    }
+                    output.extend_from_slice(hasher.finalize_reset().as_slice());
+                }
+                Ok(output)
+            }));
+        }
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| Err(anyhow!("hashing thread panicked")))
+            })
+            .collect()
+    });
+    let mut pieces = Vec::with_capacity(pieces_capacity(total_length, piece_length));
+    for result in results {
+        pieces.extend_from_slice(&result?);
+    }
+    Ok(pieces)
+}
+
+fn hash_pieces(files: &[SourceFile], piece_length: u32, total_length: u64) -> Result<Vec<u8>> {
+    if files.len() == 1 && total_length >= PARALLEL_HASH_MIN_BYTES {
+        let piece_count = total_length.div_ceil(u64::from(piece_length));
+        let threads = std::thread::available_parallelism()
+            .map(std::num::NonZeroUsize::get)
+            .unwrap_or(1)
+            .min(MAX_HASH_THREADS)
+            .min(usize::try_from(piece_count).unwrap_or(usize::MAX));
+        if threads > 1 {
+            return hash_single_file_parallel(&files[0], piece_length, total_length, threads);
+        }
+    }
+
+    let mut pieces = Vec::with_capacity(pieces_capacity(total_length, piece_length));
     let mut hasher = Sha1::new();
     let mut in_piece: u32 = 0;
-    let mut buffer = vec![0u8; usize::try_from(piece_length.min(64 * 1024)).unwrap_or(16_384)];
+    let mut buffer = vec![0u8; usize::try_from(piece_length.min(1024 * 1024)).unwrap_or(16_384)];
 
     for file in files {
         let handle = fs::File::open(&file.fs_path)
@@ -221,7 +315,8 @@ pub(crate) fn create_torrent(input: &Path, options: &CreateOptions<'_>) -> Resul
         .try_fold(0u64, |acc, file| acc.checked_add(file.length))
         .context("total torrent length overflowed")?;
     let piece_length = choose_piece_length(total_length);
-    let pieces = hash_pieces(&files, piece_length)?;
+    let pieces = hash_pieces(&files, piece_length, total_length)?;
+    let pieces_len = pieces.len();
 
     let info_entries = if single_file {
         vec![
@@ -279,8 +374,6 @@ pub(crate) fn create_torrent(input: &Path, options: &CreateOptions<'_>) -> Resul
         info_map.insert(key, value);
     }
     let info = Value::Dict(info_map);
-    let info_bytes = bencode::encode(&info);
-    let info_hash = hex_encode(Sha1::digest(&info_bytes).as_slice());
 
     let trackers: Vec<String> = match options.announce {
         Some(single) => vec![single.to_owned()],
@@ -311,7 +404,23 @@ pub(crate) fn create_torrent(input: &Path, options: &CreateOptions<'_>) -> Resul
     );
     top_map.insert(b"encoding".to_vec(), Value::string("UTF-8"));
     top_map.insert(b"info".to_vec(), info);
-    let bytes = bencode::encode(&Value::Dict(top_map));
+
+    let mut bytes = Vec::with_capacity(pieces_len.saturating_add(2048));
+    bytes.push(b'd');
+    let mut info_range = None;
+    for (key, value) in &top_map {
+        bytes.extend_from_slice(key.len().to_string().as_bytes());
+        bytes.push(b':');
+        bytes.extend_from_slice(key);
+        let value_start = bytes.len();
+        bencode::encode_into(value, &mut bytes);
+        if key.as_slice() == b"info".as_slice() {
+            info_range = Some(value_start..bytes.len());
+        }
+    }
+    bytes.push(b'e');
+    let info_range = info_range.context("created torrent is missing its info dictionary")?;
+    let info_hash = hex_encode(Sha1::digest(&bytes[info_range]).as_slice());
 
     Ok(CreatedTorrent {
         bytes,
@@ -377,6 +486,25 @@ mod tests {
         assert_eq!(parsed.created, Some(1_700_000_000));
         assert_eq!(parsed.files.len(), 1);
         assert_eq!(parsed.files[0].path, "hello.txt");
+    }
+
+    #[test]
+    fn parallel_single_file_hashing_matches_piece_digests() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("large.bin");
+        let size = 8 * 1024 * 1024 + 1234;
+        let pattern: Vec<u8> = (0u8..=250).collect();
+        let data: Vec<u8> = pattern.iter().copied().cycle().take(size).collect();
+        fs::write(&file, &data).unwrap();
+        let created = create_torrent(&file, &CreateOptions::default()).unwrap();
+        let parsed = crate::torrent::parse_torrent_bytes(&created.bytes).unwrap();
+        let piece_length = usize::try_from(parsed.piece_length).unwrap_or(0);
+        let expected: Vec<String> = data
+            .chunks(piece_length)
+            .map(|chunk| hex_encode(Sha1::digest(chunk).as_slice()))
+            .collect();
+        assert_eq!(parsed.pieces, expected);
+        assert_eq!(parsed.info_hash, created.info_hash);
     }
 
     #[test]

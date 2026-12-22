@@ -1,5 +1,5 @@
 use std::collections::HashSet;
-use std::io::{IsTerminal, Write};
+use std::io::{BufWriter, IsTerminal, Write};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -9,7 +9,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use bytes::Bytes;
 use librqbit::{AddTorrent, AddTorrentOptions, AddTorrentResponse, ManagedTorrent, Session};
 use tempfile::TempDir;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::cast;
 use crate::cli::{Cli, SelectChoice, help_text, invalid_multi_input_arguments};
@@ -439,9 +439,24 @@ async fn spawn_stdout_stream(
             }
         };
         let mut stdout = tokio::io::stdout();
-        let result = tokio::io::copy(&mut stream, &mut stdout).await;
+        let mut buffer = vec![0u8; 256 * 1024];
+        let mut failed = false;
+        loop {
+            let read = match stream.read(&mut buffer).await {
+                Ok(0) => break,
+                Ok(read) => read,
+                Err(_) => {
+                    failed = true;
+                    break;
+                }
+            };
+            if stdout.write_all(&buffer[..read]).await.is_err() {
+                failed = true;
+                break;
+            }
+        }
         let _ = stdout.flush().await;
-        if result.is_err() {
+        if failed {
             runtime.silent_exit.store(true, Ordering::SeqCst);
             runtime.request_exit();
             return;
@@ -777,16 +792,22 @@ pub(crate) fn run_create(cli: &Cli) -> Result<()> {
 pub(crate) fn run_info(cli: &Cli) -> Result<()> {
     let identifier = cli.ids.first().context("missing torrent-id")?;
     let json = info_json_for_identifier(identifier)?;
-    let text = serde_json::to_string_pretty(&json).context("error formatting torrent info")?;
     if let Some(out) = &cli.out {
-        std::fs::write(out, text.as_bytes())
+        let file = std::fs::File::create(out)
+            .with_context(|| format!("error writing {}", out.display()))?;
+        let mut writer = BufWriter::new(file);
+        serde_json::to_writer_pretty(&mut writer, &json)
+            .with_context(|| format!("error writing {}", out.display()))?;
+        writer
+            .flush()
             .with_context(|| format!("error writing {}", out.display()))?;
     } else {
-        let mut stdout = std::io::stdout();
-        stdout
-            .write_all(text.as_bytes())
+        let mut stdout = BufWriter::new(std::io::stdout().lock());
+        serde_json::to_writer_pretty(&mut stdout, &json)
             .context("error writing torrent info to stdout")?;
-        let _ = stdout.flush();
+        stdout
+            .flush()
+            .context("error writing torrent info to stdout")?;
     }
     Ok(())
 }

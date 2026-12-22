@@ -244,7 +244,7 @@ pub(crate) fn decode(input: &[u8]) -> Result<Value, BencodeError> {
     Ok(value)
 }
 
-fn encode_into(value: &Value, out: &mut Vec<u8>) {
+pub(crate) fn encode_into(value: &Value, out: &mut Vec<u8>) {
     match value {
         Value::Integer(n) => {
             out.push(b'i');

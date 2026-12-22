@@ -30,8 +30,14 @@ async fn dispatch(cli: cli::Cli) -> anyhow::Result<()> {
     }
 }
 
-#[tokio::main]
-async fn main() {
+fn run_async(cli: cli::Cli) -> anyhow::Result<()> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(dispatch(cli))
+}
+
+fn main() {
     let cli = match cli::parse_from(std::env::args_os()) {
         Ok(cli) => cli,
         Err(error) => {
@@ -53,7 +59,21 @@ async fn main() {
         }
     };
 
-    if let Err(error) = dispatch(cli).await {
+    let result = match cli.command {
+        CommandKind::Download | CommandKind::DownloadMeta | CommandKind::Seed => run_async(cli),
+        CommandKind::Create => commands::run_create(&cli),
+        CommandKind::Info => commands::run_info(&cli),
+        CommandKind::Version => {
+            commands::run_version();
+            Ok(())
+        }
+        CommandKind::Help => {
+            commands::run_help();
+            Ok(())
+        }
+    };
+
+    if let Err(error) = result {
         println!("Error: {error:#}");
         std::process::exit(1);
     }
