@@ -1,0 +1,51 @@
+{
+  "name": "lots-of-numbers",
+  "announce": [],
+  "infoHash": "114ead6243792ba56297edbb9a78dfba84d4fc00",
+  "created": "+048183-03-28T03:18:50.000Z",
+  "urlList": [],
+  "files": [
+    {
+      "path": "lots-of-numbers\\big numbers\\10.txt",
+      "name": "10.txt",
+      "length": 2,
+      "offset": 0
+    },
+    {
+      "path": "lots-of-numbers\\big numbers\\11.txt",
+      "name": "11.txt",
+      "length": 2,
+      "offset": 2
+    },
+    {
+      "path": "lots-of-numbers\\big numbers\\12.txt",
+      "name": "12.txt",
+      "length": 2,
+      "offset": 4
+    },
+    {
+      "path": "lots-of-numbers\\small numbers\\1.txt",
+      "name": "1.txt",
+      "length": 1,
+      "offset": 6
+    },
+    {
+      "path": "lots-of-numbers\\small numbers\\2.txt",
+      "name": "2.txt",
+      "length": 2,
+      "offset": 7
+    },
+    {
+      "path": "lots-of-numbers\\small numbers\\3.txt",
+      "name": "3.txt",
+      "length": 3,
+      "offset": 9
+    }
+  ],
+  "length": 12,
+  "pieceLength": 16384,
+  "lastPieceLength": 12,
+  "pieces": [
+    "47972f2befaee58b6f3860cd39bd56cb33a488f0"
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "folder",
+  "announce": [],
+  "infoHash": "b88da2caac6648e6c7d7687e3f89085f7e230e6b",
+  "created": "+047910-02-12T23:30:29.000Z",
+  "urlList": [],
+  "files": [
+    {
+      "path": "folder\\file.txt",
+      "name": "file.txt",
+      "length": 15,
+      "offset": 0
+    }
+  ],
+  "length": 15,
+  "pieceLength": 16384,
+  "lastPieceLength": 15,
+  "pieces": [
+    "799c11e348d39f1704022b8354502e2f81f3c037"
+  ]
+}

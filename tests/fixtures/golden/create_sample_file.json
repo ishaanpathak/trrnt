@@ -1,0 +1,34 @@
+{
+  "name": "sample.bin",
+  "announce": [
+    "udp://tracker.leechers-paradise.org:6969",
+    "udp://tracker.coppersurfer.tk:6969",
+    "udp://tracker.opentrackr.org:1337",
+    "udp://explodie.org:6969",
+    "udp://tracker.empire-js.us:1337",
+    "wss://tracker.btorrent.xyz",
+    "wss://tracker.openwebtorrent.com",
+    "wss://tracker.webtorrent.dev"
+  ],
+  "infoHash": "b4533bc25b4ab49acfc00f8d5ef21a1c9626502b",
+  "created": "2026-12-22T12:36:44.000Z",
+  "createdBy": "WebTorrent <https://webtorrent.io>",
+  "urlList": [],
+  "files": [
+    {
+      "path": "sample.bin",
+      "name": "sample.bin",
+      "length": 50000,
+      "offset": 0
+    }
+  ],
+  "length": 50000,
+  "pieceLength": 16384,
+  "lastPieceLength": 848,
+  "pieces": [
+    "fa09440f8ec2734923dc34945c84a4ae827cafdd",
+    "7e1241538699cfc7604a42ed1854af09777678bc",
+    "283c288293c4b31d5199e61cb2435f89b183f037",
+    "887fd2963a9dce4fbbf859db5635a11577aee164"
+  ]
+}

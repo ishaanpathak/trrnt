@@ -1,0 +1,33 @@
+{
+  "name": "numbers",
+  "announce": [],
+  "infoHash": "89d97c2261a21b040cf11caa661a3ba7233bb7e6",
+  "created": "+047910-02-15T17:44:02.000Z",
+  "urlList": [],
+  "files": [
+    {
+      "path": "numbers\\1.txt",
+      "name": "1.txt",
+      "length": 1,
+      "offset": 0
+    },
+    {
+      "path": "numbers\\2.txt",
+      "name": "2.txt",
+      "length": 2,
+      "offset": 1
+    },
+    {
+      "path": "numbers\\3.txt",
+      "name": "3.txt",
+      "length": 3,
+      "offset": 3
+    }
+  ],
+  "length": 6,
+  "pieceLength": 16384,
+  "lastPieceLength": 6,
+  "pieces": [
+    "1f74648e50a6a6708ec54ab327a163d5536b7ced"
+  ]
+}

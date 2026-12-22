@@ -1,0 +1,30 @@
+{
+  "name": "alice.txt",
+  "announce": [],
+  "infoHash": "722fe65b2aa26d14f35b4ad627d20236e481d924",
+  "created": "+047996-11-25T14:44:51.000Z",
+  "urlList": [],
+  "files": [
+    {
+      "path": "alice.txt",
+      "name": "alice.txt",
+      "length": 163783,
+      "offset": 0
+    }
+  ],
+  "length": 163783,
+  "pieceLength": 16384,
+  "lastPieceLength": 16327,
+  "pieces": [
+    "24c06352b8f18dcbc48314224d6ca2260e18f2bf",
+    "d2cbb98be13fe57e61fd0224a902183c7d5eae65",
+    "41bf1f17bbe463db391b6981dcaf2ff9434258db",
+    "5a4508be105bedd43051ccf84dd4e2ca16765dea",
+    "bc46cca16500fe0e7331a092239d4931d19dfd41",
+    "6c478347c194ec1be12dd068587719c22af86a9b",
+    "8d4b536ba5eddb0644f280077bbfd863cb7b9860",
+    "ead23c4f3c7c0f479c3528029f9fefb896758781",
+    "aba3da89fc0bb94747a854aa81b59eee45220267",
+    "d90e0259dabf920d815828e8d75db182cd2bf864"
+  ]
+}

@@ -1,0 +1,3 @@
+# Only key: edition must match Cargo.toml because rustfmt is also run on
+# standalone files and test fixtures outside the crate root.
+edition = "2024"

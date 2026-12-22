@@ -1,0 +1,74 @@
+[package]
+name = "trrnt"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+description = "Fast, cross-platform BitTorrent command-line client — a Rust rewrite of webtorrent-cli"
+license = "MIT"
+readme = "README.md"
+
+[[bin]]
+name = "trrnt"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+bytes = "1"
+clap = "4.6"
+if-addrs = "0.16"
+inquire = "0.9"
+librqbit = "9.1"
+mdns-sd = "0.23"
+mime_guess = "2"
+percent-encoding = "2"
+reqwest = { version = "0.13", features = ["json"] }
+rust_cast = "0.21"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = [
+    "rt-multi-thread",
+    "macros",
+    "signal",
+    "io-util",
+    "io-std",
+    "net",
+    "time",
+    "sync",
+    "fs",
+    "process",
+] }
+tokio-util = { version = "0.7", features = ["io"] }
+url = "2"
+
+[dev-dependencies]
+sha2 = "0.10"
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+allow_attributes_without_reason = "deny"
+map_err_ignore = "deny"
+multiple_unsafe_ops_per_block = "deny"
+undocumented_unsafe_blocks = "deny"
+missing_safety_doc = "deny"
+allow_attributes = "warn"
+clone_on_ref_ptr = "warn"
+rc_buffer = "warn"
+as_conversions = "warn"
+cast_possible_truncation = "warn"
+cast_sign_loss = "warn"
+missing_assert_message = "warn"
+string_add = "warn"
+wildcard_imports = "warn"
+dbg_macro = "warn"
+todo = "warn"
+panic_in_result_fn = "warn"
