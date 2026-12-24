@@ -105,7 +105,7 @@ pub(crate) fn print_download_success(peers: PeerCounts, start_time: SystemTime) 
 
 /// Whether the TUI should emit color, honoring the same conventions as the
 /// rest of the CLI (`NO_COLOR` and `CLICOLOR=0` disable it).
-fn colors_enabled() -> bool {
+pub(crate) fn colors_enabled() -> bool {
     if std::env::var("NO_COLOR").is_ok_and(|value| !value.is_empty()) {
         return false;
     }

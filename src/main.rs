@@ -3,6 +3,7 @@ mod cast;
 mod cli;
 mod commands;
 mod create;
+mod picker;
 mod player;
 mod server;
 mod session;

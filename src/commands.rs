@@ -15,6 +15,7 @@ use tokio::task::JoinHandle;
 use crate::cast;
 use crate::cli::{Cli, SelectChoice, help_text, invalid_multi_input_arguments};
 use crate::create::{CreateOptions, create_torrent};
+use crate::picker;
 use crate::player;
 use crate::server;
 use crate::session::{EngineConfig, Runtime, create_session, download_add_options, peer_counts};
@@ -212,48 +213,32 @@ fn prompt_interactive(files: &[FileEntry]) -> Result<usize> {
     if !std::io::stdin().is_terminal() || !std::io::stdout().is_terminal() {
         bail!("Could not render interactive selection mode in this terminal.");
     }
-    let mut sorted: Vec<usize> = (0..files.len()).collect();
-    sorted.sort_by(|&left, &right| {
-        let l = files[left].path.to_lowercase();
-        let r = files[right].path.to_lowercase();
-        l.cmp(&r)
-            .then_with(|| files[left].path.cmp(&files[right].path))
-    });
-    let labels: Vec<String> = sorted
+    let items: Vec<picker::FileItem> = files
         .iter()
-        .map(|&index| {
-            format!(
-                "{} : {}",
-                files[index].name,
-                prettier_bytes_u64(files[index].len)
-            )
+        .map(|file| picker::FileItem {
+            path: file.path.clone(),
+            name: file.name.clone(),
+            len: file.len,
         })
         .collect();
-    let choices = labels.clone();
-    let answer = inquire::Select::new("Choose one file", choices).prompt();
-    match answer {
-        Ok(choice) => {
-            let position = labels
-                .iter()
-                .position(|label| label == &choice)
-                .context("selected file disappeared")?;
-            Ok(sorted[position])
-        }
-        Err(inquire::InquireError::NotTTY) => {
-            bail!("Could not render interactive selection mode in this terminal.")
-        }
-        Err(error) => bail!("Could not start interactive selection mode: {error}"),
-    }
+    picker::select_file(&items)
 }
 
 fn print_file_listing(files: &[FileEntry]) {
     println!("Select a file to download:");
+    let width = files
+        .iter()
+        .map(|file| file.name.chars().count())
+        .max()
+        .unwrap_or(0);
     for (index, file) in files.iter().enumerate() {
+        let padding = width.saturating_sub(file.name.chars().count());
         anstream::println!(
-            "{} {} {}",
+            "{} {}{}  {}",
             bold_magenta(format!("{index:<2}")),
             file.name,
-            blue(format!("({})", prettier_bytes_u64(file.len)))
+            " ".repeat(padding),
+            blue(prettier_bytes_u64(file.len))
         );
     }
     println!("\nTo select a specific file, re-run `trrnt` with \"--select [index]\"");
