@@ -1,0 +1,4 @@
+# Keep test fixtures byte-for-byte identical on every platform. Git for
+# Windows otherwise rewrites the LF line endings in these text fixtures to
+# CRLF on checkout, which changes the create-torrent info-hash goldens.
+tests/fixtures/** -text
